@@ -426,7 +426,7 @@ void ParseIntoIntermediateDrawStrings(const std::u32string_view utf32SrcString, 
 			std::string utf8ColorSubStr;
 			utf8ColorSubStr.resize(
 				simdutf::utf8_length_from_utf32(std::span<const char32_t>(colorSubStr.cbegin(), colorSubStr.cend())));
-			simdutf::convert_utf32_to_utf8(colorSubStr.data(), colorSubStr.size(), utf8ColorSubStr.data());
+			std::ignore = simdutf::convert_utf32_to_utf8(colorSubStr.data(), colorSubStr.size(), utf8ColorSubStr.data());
 			EColorRange newcolor        = V_FindFontColor(FName(utf8ColorSubStr.data()));
 			colorSubStr.clear();
 			if (newcolor != CR_UNDEFINED)
@@ -483,13 +483,13 @@ void DrawDynamicFontText(F2DDrawer *drawer, FFont* originalFont, FFont* substitu
 	std::vector<IntermediateDrawString> DrawStrings;
 	ParseIntoIntermediateDrawStrings(utf32String, font, normalcolor, DrawStrings);
 
-	assert(originalFont == substitutedFont || originalFont && substitutedFont->IsValidDynamicFont());
+	assert(originalFont == substitutedFont || (originalFont && substitutedFont->IsValidDynamicFont()));
 
 	double                 cursorx             = x;
 	double                 cursory             = y;
 	double                 scalex              = parms.scalex;
 	double                 scaley              = parms.scaley;
-	constexpr FRenderStyle trexTextRenderStyle = {STYLEOP_Add, STYLEALPHA_Src, STYLEALPHA_InvSrc, STYLEF_RedIsAlpha};
+	constexpr FRenderStyle trexTextRenderStyle = {{ STYLEOP_Add, STYLEALPHA_Src, STYLEALPHA_InvSrc, STYLEF_RedIsAlpha }};
 
 	for (auto &s : DrawStrings) 
 	{
@@ -667,10 +667,11 @@ std::u32string ConvertStringToUTF32(const chartype *string)
 	if constexpr (std::is_same_v<chartype, uint8_t> || std::is_same_v<chartype, char> ||
 	              std::is_same_v<chartype, char8_t>)
 	{
-		utf32String.resize(
-			simdutf::utf32_length_from_utf8((const char *)string, std::char_traits<char>::length((const char *)string)), '\0');
-		simdutf::convert_utf8_to_utf32((const char *)string, std::char_traits<char>::length((const char *)string),
-		                               utf32String.data());
+		// uint8_t is unsigned char, and libc++ has no char_traits specialization for it.
+		const char *bytes = reinterpret_cast<const char *>(string);
+		const size_t length = std::char_traits<char>::length(bytes);
+		utf32String.resize(simdutf::utf32_length_from_utf8(bytes, length), '\0');
+		std::ignore = simdutf::convert_utf8_to_utf32(bytes, length, utf32String.data());
 	}
 	else if constexpr (std::is_same_v<chartype, char16_t>)
 	{
@@ -724,7 +725,7 @@ void DrawText(F2DDrawer *drawer, FFont* font, int normalcolor, double x, double 
 	}
 
 	const char *txt = (parms.localize && string[0] == '$') ? GStrings.GetString(string + 1) : string;
-	DrawTextCommon<uint8_t>(drawer, font, normalcolor, x, y, (const uint8_t*)string, parms);
+	DrawTextCommon<uint8_t>(drawer, font, normalcolor, x, y, (const uint8_t*)txt, parms);
 }
 
 
